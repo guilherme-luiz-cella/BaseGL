@@ -1,0 +1,56 @@
+name: Sync Google Drive file
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/5 * * * *"
+
+permissions:
+  contents: write
+
+jobs:
+  sync-drive-file:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Install rclone
+        run: |
+          curl https://rclone.org/install.sh | sudo bash
+
+      - name: Configure rclone
+        run: |
+          mkdir -p ~/.config/rclone
+          echo "${{ secrets.RCLONE_CONFIG }}" > ~/.config/rclone/rclone.conf
+
+      - name: Download file from Google Drive folder
+        run: |
+          mkdir -p drive-sync
+
+          rclone copy \
+            "gdrive:" \
+            "drive-sync" \
+            --drive-root-folder-id "1S16hEepkVQ_LEmd5Yhqsjg3YHCPJYq9S" \
+            --drive-shared-with-me \
+            --include "*" \
+            --verbose
+
+      - name: Keep only target file if needed
+        run: |
+          echo "Downloaded files:"
+          find drive-sync -type f
+
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          if [[ -n "$(git status --porcelain)" ]]; then
+            git add drive-sync/
+            git commit -m "chore: sync Google Drive file"
+            git push
+          else
+            echo "No changes detected."
+          fi
